@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -184,6 +185,57 @@ class WakeJobTests(unittest.TestCase):
         before = copy.deepcopy((self.site, self.config, self.gateway, self.voice, self.bundle))
         self.assertEqual(self.render(), self.render())
         self.assertEqual(before, (self.site, self.config, self.gateway, self.voice, self.bundle))
+
+    def test_init_runs_twice_on_one_retained_emptydir(self):
+        secret, job = self.objects()
+        values = {key: base64.b64decode(value).decode() for key, value in secret["data"].items()}
+        with tempfile.TemporaryDirectory() as tmp:
+            workspace = Path(tmp).resolve()
+            runtime = workspace / "scratch"
+            inputs = workspace / "projected"
+            models_source = workspace / "models"
+            for directory in (runtime, inputs, models_source):
+                directory.mkdir()
+            for name, value in values.items():
+                (inputs / name).write_text(value)
+            for role in ("mel", "embedding", "classifier"):
+                (models_source / (role + ".onnx")).write_text(role)
+            init = job["spec"]["template"]["spec"]["initContainers"]
+
+            def run_all():
+                for container in init:
+                    command = container["command"][-1]
+                    command = command.replace("/runtime/private", str(runtime / "private"))
+                    command = command.replace("/run/voice-inputs", str(inputs))
+                    command = command.replace("/run/wake-models", str(models_source))
+                    command = command.replace("/opt/voice-wake", str(ROOT / "containers/voice-wake"))
+                    command = command.replace("/opt/voice", str(ROOT / "containers/voice"))
+                    command = command.replace("uid, gid = 10001, 10001",
+                                              "uid, gid = os.geteuid(), os.getegid()")
+                    result = subprocess.run([sys.executable, "-c", command],
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
+            run_all()
+            config = runtime / "private/.local/config"
+            models = runtime / "private/.local/models"
+            state = runtime / "private/.local/state"
+            external = workspace / "persistent-state"
+            external.write_text("keep")
+            external.chmod(0o640)
+            (state / "keep").write_text("state")
+            # A retained sealed tree with an obsolete symlink and stale model.
+            (config / "obsolete").symlink_to(external)
+            (models / "classifier.onnx").write_text("stale scratch")
+            (inputs / "gateway.json").write_text("new projection")
+            run_all()
+            self.assertEqual((config / "gateway.json").read_text(), "new projection")
+            self.assertFalse((config / "obsolete").is_symlink())
+            self.assertEqual((state / "keep").read_text(), "state")
+            self.assertEqual(external.read_text(), "keep")
+            self.assertEqual(external.stat().st_mode & 0o777, 0o640)
+            self.assertEqual((models / "classifier.onnx").read_text(), "classifier")
+            self.assertEqual((models_source / "classifier.onnx").read_text(), "classifier")
 
     def test_private_loader_rejects_mode_links_duplicates(self):
         with tempfile.TemporaryDirectory() as tmp:

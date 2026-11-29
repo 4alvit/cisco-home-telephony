@@ -54,10 +54,15 @@ command. The Job does not automatically check or clear these uncertain operation
 Do not release new wake Jobs during gateway shutdown.
 
 The model PVC is mounted read-only into a non-root init container. A separate
-initializer creates the fresh private runtime directory; only that initializer
+initializer prepares the private runtime directory; only that initializer
 runs as root, with `CHOWN` and no access to models, credentials or host state.
+It accepts an existing directory only with the expected UID 10001 ownership and
+mode 0700, so a sandbox retry that reuses the same `emptyDir` stays idempotent.
 Staging checks three digests and limits each model to 16 MiB, with a 32 MiB total.
-It copies verified bytes to owner-only files. The running assistant receives
+It copies verified bytes to owner-only files, clearing only the retained
+`.local/config` and `.local/models` scratch entries it owns before staging the
+current inputs. The persistent state directory and its journals are left in place.
+The running assistant receives
 those files read-only and cannot access the source PVC.
 
 ## Render without activating a microphone
