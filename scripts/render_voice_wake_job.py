@@ -41,27 +41,56 @@ TERMINATION_GRACE_SECONDS = math.ceil(
     + control.UNCERTAIN_CLEANUP_SECONDS + 18)
 
 # Only this initializer runs as root. It sees a new emptyDir, no host state,
-# Secret or model PVC. CHOWN is its only extra capability.
-PREPARE = """import os
+# Secret or model PVC. CHOWN is its only extra capability. A sandbox restart
+# reuses this emptyDir, so the top directory is prepared idempotently: the
+# runtime UID owns it and the non-root stager rebuilds only scratch children.
+PREPARE = """import os, stat
 from pathlib import Path
 os.umask(0o077)
 root = Path('/runtime/private')
-# The emptyDir survives init-container restarts; re-seeding must not abort.
-root.mkdir(mode=0o700, exist_ok=True)
-paths = [root, root/'.local', root/'.local/config', root/'.local/models',
-         root/'.local/state', root/'.local/state/voice-control']
-for path in paths:
-    if path != root:
-        path.mkdir(mode=0o700, exist_ok=True)
-for path in reversed(paths):
-    os.chown(path, 10001, 10001)
+uid, gid = 10001, 10001
+try:
+    root.mkdir(mode=0o700)
+except FileExistsError:
+    info = root.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError('unexpected_voice_runtime_directory')
+    if (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) == (uid, gid, 0o700):
+        raise SystemExit(0)
+    if info.st_uid != 0:
+        raise ValueError('unexpected_voice_runtime_permissions')
+fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+try:
+    os.fchmod(fd, 0o700)
+    os.fchown(fd, uid, gid)
+finally:
+    os.close(fd)
 """
 
-STAGE = """import json, sys
+# The stager runs as the runtime UID and repairs only the scratch tree it owns.
+# Stagers require empty destinations, so retained config/models entries are
+# unlinked (symlinks included, without following them) before every attempt.
+STAGE = """import json, os, sys
 from pathlib import Path
-sys.path[:0] = ['/opt/voice', '/opt/voice-wake']
-from stage_private import stage_private
-from stage_models import stage_models
+os.umask(0o077)
+root = Path('/runtime/private/.local')
+def private_dir(path):
+    try:
+        path.mkdir(mode=0o700)
+    except FileExistsError:
+        pass
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if os.fstat(fd).st_uid != os.geteuid():
+            raise ValueError('unexpected_private_directory_owner')
+        os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
+def fresh_stage(path):
+    private_dir(path)
+    # Stagers produce only flat files. Unlinking a symlink leaves its target alone.
+    for entry in path.iterdir():
+        entry.unlink()
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -69,7 +98,14 @@ def unique_object(pairs):
             raise ValueError('duplicate_private_bundle_key')
         result[key] = value
     return result
-root = Path('/runtime/private/.local')
+sys.path[:0] = ['/opt/voice', '/opt/voice-wake']
+from stage_private import stage_private
+from stage_models import stage_models
+private_dir(root)
+private_dir(root/'state')
+private_dir(root/'state/voice-control')
+fresh_stage(root/'config')
+fresh_stage(root/'models')
 stage_private('/run/voice-inputs', root/'config', '/run/voice-inputs/staging.json')
 bundle = json.loads((root/'config/bundle.json').read_text(), object_pairs_hook=unique_object)
 stage_models('/run/wake-models', root/'models', bundle)
