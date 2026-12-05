@@ -52,6 +52,29 @@ RUN grep -qx 'VERSION_CODENAME=trixie' /etc/os-release \
     && chown -R 10001:10001 /run/voice \
     && chmod 0700 /run/voice /run/voice/.local /run/voice/.local/config /run/voice/.local/state
 
+# DSA-6682-1: upgrade only the OpenSSL trio from the reviewed security snapshot.
+# The main snapshot predates the fix and keeps its exact pins; this isolated
+# source exists only for these three packages and is removed afterwards.
+RUN printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3 type:deb\n' \
+       'https://snapshot.debian.org/archive/debian-security/20261205T000000Z/' \
+       'https://snapshot-cloudflare.debian.org/archive/debian-security/20261205T000000Z/' \
+       'https://deb.debian.org/debian-security/' \
+       > /etc/apt/cisco-openssl-security.mirrors \
+    && printf '%s\n' \
+       'deb [check-valid-until=no] mirror+file:/etc/apt/cisco-openssl-security.mirrors trixie-security main' \
+       > /tmp/cisco-openssl-security.list \
+    && apt-get -o Dir::Etc::sourcelist=/tmp/cisco-openssl-security.list -o Dir::Etc::sourceparts=- update \
+    && apt-get -o Dir::Etc::sourcelist=/tmp/cisco-openssl-security.list -o Dir::Etc::sourceparts=- \
+       install -y --no-install-recommends --only-upgrade \
+       openssl=3.5.10-1~deb13u1 libssl3t64=3.5.10-1~deb13u1 \
+       openssl-provider-legacy=3.5.10-1~deb13u1 \
+    && test "$(dpkg-query -W -f='${Version}' openssl)" = '3.5.10-1~deb13u1' \
+    && test "$(dpkg-query -W -f='${Version}' libssl3t64)" = '3.5.10-1~deb13u1' \
+    && test "$(dpkg-query -W -f='${Version}' openssl-provider-legacy)" = '3.5.10-1~deb13u1' \
+    && rm -f /tmp/cisco-openssl-security.list /etc/apt/cisco-openssl-security.mirrors \
+    && rm -rf /var/lib/apt/lists/*
+LABEL io.cisco-home-telephony.openssl-security.snapshot="20261205T000000Z"
+
 # DSA-6613-1: upgrade only zlib from the reviewed security snapshot.
 # Keep the original multimedia snapshot and its exact package pins unchanged.
 RUN printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3 type:deb\n' \

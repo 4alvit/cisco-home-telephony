@@ -184,6 +184,17 @@ input. APT still verifies Release signatures and package hashes, with the same
 bounded mirror fallback policy. Both security profiles require the fixed zlib
 version, release and epoch in the finished image inventory.
 
+The main snapshot predates [DSA-6682-1](https://security-tracker.debian.org/tracker/DSA-6682-1),
+which fixes CVE-2026-107494 and CVE-2026-124709, two QUIC denial-of-service bugs
+in OpenSSL 3.5. Debian publishes the fixed `3.5.10-1~deb13u1` only in
+`trixie-security`, and the three affected packages (`openssl`, `libssl3t64`,
+`openssl-provider-legacy`) are one source upload that must move together. Both
+runtime stages therefore apply one isolated upgrade from the signed security
+snapshot `20261205T000000Z`, verify each resulting version with `dpkg-query`,
+then remove the temporary source. The `openssl-security.snapshot` image label
+records that extra input; the original snapshot and all other pins stay
+unchanged.
+
 The main snapshot's security suite also carries
 [DSA-6657-1](https://security-tracker.debian.org/tracker/DSA-6657-1), which fixes
 CVE-2026-124851. Both runtime stages pin `libzstd1=1.5.7+dfsg-1+deb13u1`, so the
@@ -274,8 +285,12 @@ The reviewed package identities are:
 - `libbrotli1=1.1.0-2+deb13u1`.
 - `libexpat1=2.9.0-1~deb13u1`.
 - `libssh-4=0.11.5-0+deb13u1`.
-- `libssl3t64=3.5.9-1~deb13u1`.
+- `libssl3t64=3.5.10-1~deb13u1`.
+- `openssl=3.5.10-1~deb13u1`.
+- `openssl-provider-legacy=3.5.10-1~deb13u1`.
 - `zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1` (security snapshot `20261107T160000Z`).
+- `openssl`, `libssl3t64`, `openssl-provider-legacy` at `3.5.10-1~deb13u1`
+  (security snapshot `20261205T000000Z`).
 
 The reviewed snapshot must carry the same or newer versions than the base image
 already ships. The pinned install does not allow downgrades: APT aborts with
