@@ -156,6 +156,37 @@ class AptSnapshotConfigurationTests(unittest.TestCase):
                 self.assertGreater(repair, text.rindex('FROM '))
                 self.assertNotIn('apt-get', text[text.index('LABEL io.cisco-home-telephony.zlib-security.snapshot'):])
 
+    def test_openssl_repair_uses_an_isolated_signed_snapshot_and_one_exact_upgrade(self):
+        for image in IMAGES:
+            with self.subTest(image=image):
+                commands = run_commands(image, 'cisco-openssl-security.mirrors')
+                files = {path: content for _, path, content in emitted_files(commands)}
+                self.assertEqual(files['/etc/apt/cisco-openssl-security.mirrors'].splitlines(), [
+                    'https://snapshot.debian.org/archive/debian-security/20261205T000000Z/\tpriority:1',
+                    'https://snapshot-cloudflare.debian.org/archive/debian-security/20261205T000000Z/\tpriority:2',
+                    'https://deb.debian.org/debian-security/\tpriority:3 type:deb'])
+                self.assertEqual(files['/tmp/cisco-openssl-security.list'],
+                    'deb [check-valid-until=no] mirror+file:/etc/apt/cisco-openssl-security.mirrors trixie-security main\n')
+                apt = [command for command in commands if command[0] == 'apt-get']
+                prefix = ['apt-get', '-o', 'Dir::Etc::sourcelist=/tmp/cisco-openssl-security.list',
+                          '-o', 'Dir::Etc::sourceparts=-']
+                self.assertEqual(apt, [prefix + ['update'], prefix + [
+                    'install', '-y', '--no-install-recommends', '--only-upgrade',
+                    'openssl=3.5.10-1~deb13u1', 'libssl3t64=3.5.10-1~deb13u1',
+                    'openssl-provider-legacy=3.5.10-1~deb13u1']])
+                self.assertIn(['rm', '-f', '/tmp/cisco-openssl-security.list',
+                               '/etc/apt/cisco-openssl-security.mirrors'], commands)
+                self.assertIn(['rm', '-rf', '/var/lib/apt/lists/*'], commands)
+                text = (ROOT / 'containers' / image / 'Dockerfile').read_text()
+                repair = text.index('# DSA-6682-1')
+                self.assertGreater(repair, text.rindex('FROM '))
+                # The openssl repair is the last APT step before its label; the
+                # zlib repair that follows is a separate, already pinned input.
+                label = text.index('LABEL io.cisco-home-telephony.openssl-security.snapshot')
+                self.assertLess(repair, label)
+                self.assertLess(label, text.index('# DSA-6613-1'))
+                self.assertNotIn('apt-get', text[label:text.index('# DSA-6613-1')])
+
     def test_runtime_stages_pin_the_dsa_6657_zstd_repair(self):
         for image in IMAGES:
             with self.subTest(image=image):
