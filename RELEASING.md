@@ -41,6 +41,25 @@ with the byte comparison that justifies any difference.
    installation instructions, known limitations and the precise test scope.
    Never overwrite an existing tag or silently replace accepted release bytes.
 
+### Assemble the beta assets
+
+Build the beta asset set from the published run instead of by hand:
+
+```sh
+python3 scripts/package-beta-release.py --run-id <run> --tag v0.1.0-beta.N \
+  --output "$HOME/releases/v0.1.0-beta.N"
+```
+
+The script accepts only a completed, successful
+`validate.yml` push run on `main`. It downloads the preserved security-evidence
+artifacts of both runtime images, rebuilds the source archive from that run's
+commit and proves every committed blob and mode matches, re-runs the security
+gate over the scans, and writes `VERIFICATION.json` from the scans rather than
+from the release notes. It stops when the scans would block delivery, when the
+tag already exists locally or on `origin`, or when the finished `SHA256SUMS`
+does not verify. It creates no tag and publishes nothing: review its output,
+then create the tag and upload the listed assets.
+
 ## Package the CLI and announcement service
 
 Commit the reviewed changes first. The packager reads only committed blobs
