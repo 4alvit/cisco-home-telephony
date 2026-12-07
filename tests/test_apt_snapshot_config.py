@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGES = ('asterisk', 'voice')
-SNAPSHOT = '20261125T000000Z'
+SNAPSHOT = '20261206T000000Z'
 
 
 def run_commands(image, contains):
@@ -156,36 +156,36 @@ class AptSnapshotConfigurationTests(unittest.TestCase):
                 self.assertGreater(repair, text.rindex('FROM '))
                 self.assertNotIn('apt-get', text[text.index('LABEL io.cisco-home-telephony.zlib-security.snapshot'):])
 
-    def test_openssl_repair_uses_an_isolated_signed_snapshot_and_one_exact_upgrade(self):
+    def test_runtime_stages_pin_the_dsa_6682_openssl_repair(self):
+        # The reviewed snapshot serves DSA-6682-1 itself, so the trio is one
+        # exact install-time pin per runtime stage with a post-install probe.
         for image in IMAGES:
             with self.subTest(image=image):
-                commands = run_commands(image, 'cisco-openssl-security.mirrors')
-                files = {path: content for _, path, content in emitted_files(commands)}
-                self.assertEqual(files['/etc/apt/cisco-openssl-security.mirrors'].splitlines(), [
-                    'https://snapshot.debian.org/archive/debian-security/20261205T000000Z/\tpriority:1',
-                    'https://snapshot-cloudflare.debian.org/archive/debian-security/20261205T000000Z/\tpriority:2',
-                    'https://deb.debian.org/debian-security/\tpriority:3 type:deb'])
-                self.assertEqual(files['/tmp/cisco-openssl-security.list'],
-                    'deb [check-valid-until=no] mirror+file:/etc/apt/cisco-openssl-security.mirrors trixie-security main\n')
-                apt = [command for command in commands if command[0] == 'apt-get']
-                prefix = ['apt-get', '-o', 'Dir::Etc::sourcelist=/tmp/cisco-openssl-security.list',
-                          '-o', 'Dir::Etc::sourceparts=-']
-                self.assertEqual(apt, [prefix + ['update'], prefix + [
-                    'install', '-y', '--no-install-recommends', '--only-upgrade',
-                    'openssl=3.5.10-1~deb13u1', 'libssl3t64=3.5.10-1~deb13u1',
-                    'openssl-provider-legacy=3.5.10-1~deb13u1']])
-                self.assertIn(['rm', '-f', '/tmp/cisco-openssl-security.list',
-                               '/etc/apt/cisco-openssl-security.mirrors'], commands)
-                self.assertIn(['rm', '-rf', '/var/lib/apt/lists/*'], commands)
+                commands = run_commands(image, 'openssl-provider-legacy=3.5.10-1~deb13u1')
+                installs = [command for command in commands
+                            if command[0] == 'apt-get' and command[1] == 'install']
+                self.assertEqual(len(installs), 1)
+                for package in ('openssl', 'libssl3t64', 'openssl-provider-legacy'):
+                    self.assertIn(package + '=3.5.10-1~deb13u1', installs[0])
                 text = (ROOT / 'containers' / image / 'Dockerfile').read_text()
-                repair = text.index('# DSA-6682-1')
-                self.assertGreater(repair, text.rindex('FROM '))
-                # The openssl repair is the last APT step before its label; the
-                # zlib repair that follows is a separate, already pinned input.
-                label = text.index('LABEL io.cisco-home-telephony.openssl-security.snapshot')
-                self.assertLess(repair, label)
-                self.assertLess(label, text.index('# DSA-6613-1'))
-                self.assertNotIn('apt-get', text[label:text.index('# DSA-6613-1')])
+                for package in ('openssl', 'libssl3t64', 'openssl-provider-legacy'):
+                    needle = ("test \"$(dpkg-query -W -f='${Version}' " + package
+                              + ")\" = '3.5.10-1~deb13u1'")
+                    self.assertIn(needle, text)
+                # One reviewed signed snapshot stays the only index source.
+                self.assertNotIn('openssl-security', text)
+                self.assertNotIn('20261205T000000Z', text)
+
+    def test_runtime_stages_pin_the_reviewed_ffmpeg_upload(self):
+        for image in IMAGES:
+            with self.subTest(image=image):
+                commands = run_commands(image, 'ffmpeg=7:7.1.6-0+deb13u1')
+                installs = [command for command in commands
+                            if command[0] == 'apt-get' and command[1] == 'install']
+                self.assertEqual(len(installs), 1)
+                self.assertIn('ffmpeg=7:7.1.6-0+deb13u1', installs[0])
+                self.assertNotIn('7.1.5-0+deb13u1',
+                                 (ROOT / 'containers' / image / 'Dockerfile').read_text())
 
     def test_runtime_stages_pin_the_dsa_6657_zstd_repair(self):
         for image in IMAGES:

@@ -12,10 +12,10 @@ from collections import Counter
 from pathlib import Path
 import re
 
-# Exact Debian 13 packages from snapshot 20261125T000000Z, including the
-# DSA-6657-1 zstd repair, with the DSA-6613-1 zlib repair from security
-# snapshot 20261107T160000Z and the DSA-6682-1 openssl repair from security
-# snapshot 20261205T000000Z. Epochs are separate Trivy fields; checking only
+# Exact Debian 13 packages from snapshot 20261206T000000Z: the DSA-6682-1
+# openssl repair, the ffmpeg 7.1.6 security upload, DSA-6657-1 zstd and the
+# DSA-6613-1 zlib repair, which still resolves from security snapshot
+# 20261107T160000Z. Epochs are separate Trivy fields; checking only
 # Version/Release would miss them. The three openssl packages are one source
 # upload, so all are required at the repaired version.
 EXACT_PACKAGES = {'libbrotli1': ('1.1.0', '2+deb13u1'),
@@ -26,7 +26,7 @@ EXACT_PACKAGES = {'libbrotli1': ('1.1.0', '2+deb13u1'),
                   'openssl-provider-legacy': ('3.5.10', '1~deb13u1'),
                   'libzstd1': ('1.5.7+dfsg', '1+deb13u1'),
                   'libmbedcrypto16': ('3.6.6', '0.1~deb13u1'),
-                  'ffmpeg': ('7.1.5', '0+deb13u1'),
+                  'ffmpeg': ('7.1.6', '0+deb13u1'),
                   'zlib1g': ('1.3.dfsg+really1.3.1', '1+deb13u1')}
 EXACT_EPOCHS = {'ffmpeg': 7, 'zlib1g': 1}
 PROFILES = ('voice', 'asterisk')
