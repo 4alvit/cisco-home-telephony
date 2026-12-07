@@ -169,7 +169,7 @@ Passing this gate does **not** mean an image has no reported vulnerabilities.
 
 The runtime upgrade for [issue #48](https://github.com/4alvit/cisco-home-telephony/issues/48)
 uses official Debian 13 (`trixie`) bases and the signed Debian package snapshot
-`20261125T000000Z`. The manual voice image retains Python 3.12 and its existing
+`20261206T000000Z`. The manual voice image retains Python 3.12 and its existing
 hash-locked wheels; the wake image inherits that base. Asterisk is compiled and
 run on the same Debian distribution, whose system Python is 3.13. TFTP has no
 multimedia dependency and retains its independent Bookworm base and tag.
@@ -184,16 +184,18 @@ input. APT still verifies Release signatures and package hashes, with the same
 bounded mirror fallback policy. Both security profiles require the fixed zlib
 version, release and epoch in the finished image inventory.
 
-The main snapshot predates [DSA-6682-1](https://security-tracker.debian.org/tracker/DSA-6682-1),
+The snapshot also carries [DSA-6682-1](https://security-tracker.debian.org/tracker/DSA-6682-1),
 which fixes CVE-2026-107494 and CVE-2026-124709, two QUIC denial-of-service bugs
-in OpenSSL 3.5. Debian publishes the fixed `3.5.10-1~deb13u1` only in
-`trixie-security`, and the three affected packages (`openssl`, `libssl3t64`,
-`openssl-provider-legacy`) are one source upload that must move together. Both
-runtime stages therefore apply one isolated upgrade from the signed security
-snapshot `20261205T000000Z`, verify each resulting version with `dpkg-query`,
-then remove the temporary source. The `openssl-security.snapshot` image label
-records that extra input; the original snapshot and all other pins stay
-unchanged.
+in OpenSSL 3.5, and the ffmpeg 7.1.6 security upload that fixes the 67 distinct
+CVE-2026-1252xx findings the scanner reported against 7.1.5. The three affected
+OpenSSL packages (`openssl`, `libssl3t64`, `openssl-provider-legacy`) are one
+source upload that must move together, so both runtime stages install all three
+at `3.5.10-1~deb13u1` and check each resulting version with `dpkg-query`.
+Because the reviewed snapshot now serves the fixed versions, the earlier
+isolated OpenSSL upgrade source is gone; one signed snapshot remains the only
+package index source. The snapshot move also raised `ffmpeg` to
+`7:7.1.6-0+deb13u1`, replacing the vulnerable `7.1.5` the previous snapshot
+served.
 
 The main snapshot's security suite also carries
 [DSA-6657-1](https://security-tracker.debian.org/tracker/DSA-6657-1), which fixes
@@ -280,7 +282,7 @@ the continuing availability of an external mirror.
 
 The reviewed package identities are:
 
-- `ffmpeg=7:7.1.5-0+deb13u1`.
+- `ffmpeg=7:7.1.6-0+deb13u1`.
 - `libmbedcrypto16=3.6.6-0.1~deb13u1`.
 - `libbrotli1=1.1.0-2+deb13u1`.
 - `libexpat1=2.9.0-1~deb13u1`.
@@ -290,7 +292,8 @@ The reviewed package identities are:
 - `openssl-provider-legacy=3.5.10-1~deb13u1`.
 - `zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1` (security snapshot `20261107T160000Z`).
 - `openssl`, `libssl3t64`, `openssl-provider-legacy` at `3.5.10-1~deb13u1`
-  (security snapshot `20261205T000000Z`).
+  ([DSA-6682-1](https://security-tracker.debian.org/tracker/DSA-6682-1), carried
+  by the reviewed snapshot).
 
 The reviewed snapshot must carry the same or newer versions than the base image
 already ships. The pinned install does not allow downgrades: APT aborts with
