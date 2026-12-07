@@ -102,7 +102,7 @@ class VerificationDocumentTests(unittest.TestCase):
         self.assertEqual(document['exact_packages']['libzstd1'], '1.5.7+dfsg-1+deb13u1')
         self.assertEqual(document['exact_packages']['zlib1g'],
                          '1:1.3.dfsg+really1.3.1-1+deb13u1')
-        self.assertEqual(document['exact_packages']['ffmpeg'], '7:7.1.5-0+deb13u1')
+        self.assertEqual(document['exact_packages']['ffmpeg'], '7:7.1.6-0+deb13u1')
         self.assertEqual(set(document['images']), {'voice', 'asterisk'})
         for profile in ('voice', 'asterisk'):
             image = document['images'][profile]
