@@ -26,3 +26,5 @@ home-assistant-token.txt
 .fuzz-toolkit/
 fuzz-output/
 A*S.md
+
+AGENTS.md
