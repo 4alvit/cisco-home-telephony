@@ -7,7 +7,6 @@ moved Debian pin cannot silently pass the packager while failing the image gate.
 import gzip
 import importlib.util
 import io
-import json
 import subprocess
 import tarfile
 import tempfile
