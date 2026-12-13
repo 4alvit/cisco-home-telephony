@@ -4,7 +4,7 @@ ARG PYTHON_IMAGE
 FROM ${PYTHON_IMAGE}
 ARG PYTHON_IMAGE
 LABEL org.opencontainers.image.base.name="${PYTHON_IMAGE}" \
-      io.cisco-home-telephony.debian.snapshot="20261206T000000Z"
+      io.cisco-home-telephony.debian.snapshot="20261213T000000Z"
 # Bound archive retries and stalled connections for every APT operation.
 RUN printf '%s\n' \
        'Acquire::Retries "2";' \
@@ -23,13 +23,13 @@ RUN printf '%s\n' \
 RUN grep -qx 'VERSION_CODENAME=trixie' /etc/os-release \
     && rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources \
     && printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3 type:deb\n' \
-       'https://snapshot.debian.org/archive/debian/20261206T000000Z/' \
-       'https://snapshot-cloudflare.debian.org/archive/debian/20261206T000000Z/' \
+       'https://snapshot.debian.org/archive/debian/20261213T000000Z/' \
+       'https://snapshot-cloudflare.debian.org/archive/debian/20261213T000000Z/' \
        'https://deb.debian.org/debian/' \
        > /etc/apt/cisco-debian-snapshot.mirrors \
     && printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3 type:deb\n' \
-       'https://snapshot.debian.org/archive/debian-security/20261206T000000Z/' \
-       'https://snapshot-cloudflare.debian.org/archive/debian-security/20261206T000000Z/' \
+       'https://snapshot.debian.org/archive/debian-security/20261213T000000Z/' \
+       'https://snapshot-cloudflare.debian.org/archive/debian-security/20261213T000000Z/' \
        'https://deb.debian.org/debian-security/' \
        > /etc/apt/cisco-security-snapshot.mirrors \
     && printf '%s\n' \

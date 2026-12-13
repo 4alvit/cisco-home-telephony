@@ -169,7 +169,7 @@ Passing this gate does **not** mean an image has no reported vulnerabilities.
 
 The runtime upgrade for [issue #48](https://github.com/4alvit/cisco-home-telephony/issues/48)
 uses official Debian 13 (`trixie`) bases and the signed Debian package snapshot
-`20261206T000000Z`. The manual voice image retains Python 3.12 and its existing
+`20261213T000000Z`. The manual voice image retains Python 3.12 and its existing
 hash-locked wheels; the wake image inherits that base. Asterisk is compiled and
 run on the same Debian distribution, whose system Python is 3.13. TFTP has no
 multimedia dependency and retains its independent Bookworm base and tag.
@@ -202,6 +202,19 @@ The main snapshot's security suite also carries
 CVE-2026-124851. Both runtime stages pin `libzstd1=1.5.7+dfsg-1+deb13u1`, so the
 reviewed snapshot cannot silently keep the older library, and both security
 profiles require that exact version in the finished image inventory.
+
+On 2026-12-13 the reviewed snapshot moved from `20261206T000000Z` to
+`20261213T000000Z`. The scanner reported two distributor-fixed HIGH findings
+against the earlier archive, both unfixable from it because it predates the
+uploads: CVE-2026-136270 (`OUTPUT_CHARSET` privilege escalation in glibc) fixed
+by [DSA-6693-1](https://security-tracker.debian.org/tracker/DSA-6693-1) at
+`libc6`/`libc-bin` `2.41-12+deb13u6`, and CVE-2026-143951 (forged D-Bus reply in
+libdbus) fixed by [DSA-6692-1](https://security-tracker.debian.org/tracker/DSA-6692-1)
+at `libdbus-1-3` `1.16.6-0+deb13u1`. No snapshot date before those uploads can
+offer those versions, so the fix is a newer reviewed archive rather than a
+suppression. Every package pin listed below still resolves to the same
+identity from the new date, and the finished images are re-qualified by the same
+scanner gate.
 
 Build helpers resolve each official base tag to a digest before building and
 print that exact input. The runtime image labels retain the base reference and

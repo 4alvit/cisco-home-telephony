@@ -12,10 +12,12 @@ from collections import Counter
 from pathlib import Path
 import re
 
-# Exact Debian 13 packages from snapshot 20261206T000000Z: the DSA-6682-1
+# Exact Debian 13 packages from snapshot 20261213T000000Z: the DSA-6682-1
 # openssl repair, the ffmpeg 7.1.6 security upload, DSA-6657-1 zstd and the
 # DSA-6613-1 zlib repair, which still resolves from security snapshot
-# 20261107T160000Z. Epochs are separate Trivy fields; checking only
+# 20261107T160000Z. The snapshot moved from 20261206T000000Z on 2026-12-13 for
+# DSA-6693-1 (glibc) and DSA-6692-1 (dbus), which the earlier snapshot predates.
+# Epochs are separate Trivy fields; checking only
 # Version/Release would miss them. The three openssl packages are one source
 # upload, so all are required at the repaired version.
 EXACT_PACKAGES = {'libbrotli1': ('1.1.0', '2+deb13u1'),
