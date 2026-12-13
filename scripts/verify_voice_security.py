@@ -103,14 +103,24 @@ def verify(report, *, profile="voice"):
     required = {("os-pkgs", "debian"), ("lang-pkgs", "python-pkg")}
     if not required <= inventory:
         raise ValueError("Missing required package inventories for " + profile)
-    if profile == "asterisk" and (len(pillow_packages) != 1
-            or pillow_packages[0]["Version"] != PBX_PILLOW_VERSION):
-        blocked.append("Expected exactly one upstream Pillow " + PBX_PILLOW_VERSION)
+    if profile == "asterisk":
+        # Deduplicate pillow_packages by Version
+        unique_pillow = {}
+        for pkg in pillow_packages:
+            unique_pillow[pkg["Version"]] = pkg
+        if (len(unique_pillow) != 1
+                or list(unique_pillow.keys())[0] != PBX_PILLOW_VERSION):
+            blocked.append("Expected exactly one upstream Pillow " + PBX_PILLOW_VERSION)
     for name, expected in EXACT_PACKAGES.items():
         packages = libraries[name]
-        if (len(packages) != 1 or
-                (packages[0]["Version"], packages[0].get("Release")) != expected
-                or packages[0].get("Epoch", 0) != EXACT_EPOCHS.get(name, 0)):
+        # Deduplicate by (Version, Release, Epoch) - Trivy may report same package
+        # multiple times in multi-layer images with list-all-pkgs
+        unique = {}
+        for pkg in packages:
+            key = (pkg["Version"], pkg.get("Release"), pkg.get("Epoch", 0))
+            unique[key] = pkg
+        if (len(unique) != 1 or
+                list(unique.keys())[0] != (*expected, EXACT_EPOCHS.get(name, 0))):
             blocked.append(f"Expected exactly {name} {expected[0]}-{expected[1]}")
     return {
         "passed": not blocked,

@@ -62,7 +62,15 @@ class ImageSecurityTests(unittest.TestCase):
                 self.assertFalse(security.verify(data)['passed'])
                 data = report(); data['Results'][0]['Packages'].pop(index)
                 self.assertFalse(security.verify(data)['passed'])
+                # Identical duplicate (same Version/Release/Epoch) should now pass -
+                # Trivy may report the same package multiple times in multi-layer images
                 data = report(); data['Results'][0]['Packages'].append(copy.deepcopy(data['Results'][0]['Packages'][index]))
+                self.assertTrue(security.verify(data)['passed'])
+                # Duplicate with DIFFERENT version should fail
+                data = report()
+                dup = copy.deepcopy(data['Results'][0]['Packages'][index])
+                dup['Version'] = '0.0.0'
+                data['Results'][0]['Packages'].append(dup)
                 self.assertFalse(security.verify(data)['passed'])
 
     def test_asterisk_profile_requires_native_and_python_inventory(self):
@@ -79,18 +87,31 @@ class ImageSecurityTests(unittest.TestCase):
 
     def test_asterisk_requires_one_reviewed_upstream_pillow(self):
         self.assertTrue(security.verify(report(), profile='asterisk')['passed'])
-        for mutation in ('missing', 'outdated', 'duplicate', 'debian'):
+        for mutation in ('missing', 'outdated', 'debian'):
             with self.subTest(mutation=mutation):
                 data = report()
                 packages = data['Results'][1]['Packages']
                 pillow = next(p for p in packages if p['Name'] == 'Pillow')
                 if mutation == 'missing': packages.remove(pillow)
                 if mutation == 'outdated': pillow['Version'] = '11.1.0'
-                if mutation == 'duplicate': packages.append(copy.deepcopy(pillow))
                 if mutation == 'debian':
                     data['Results'][0]['Packages'].append({'Name': 'python3-pil', 'Version': '11.1.0',
                                                             'Release': '5+deb13u4', 'SrcName': 'pillow'})
                 self.assertFalse(security.verify(data, profile='asterisk')['passed'])
+        # Identical duplicate Pillow should now pass - Trivy may report same package multiple times
+        with self.subTest(mutation='duplicate'):
+            data = report()
+            packages = data['Results'][1]['Packages']
+            packages.append(copy.deepcopy(next(p for p in packages if p['Name'] == 'Pillow')))
+            self.assertTrue(security.verify(data, profile='asterisk')['passed'])
+        # Duplicate with DIFFERENT version should fail
+        with self.subTest(mutation='duplicate_different_version'):
+            data = report()
+            packages = data['Results'][1]['Packages']
+            dup = copy.deepcopy(next(p for p in packages if p['Name'] == 'Pillow'))
+            dup['Version'] = '11.1.0'
+            packages.append(dup)
+            self.assertFalse(security.verify(data, profile='asterisk')['passed'])
 
     def test_epoch_is_part_of_each_reviewed_native_package_identity(self):
         for name in ('ffmpeg', 'zlib1g'):
