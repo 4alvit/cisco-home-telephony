@@ -305,6 +305,25 @@ class RepositoryTests(unittest.TestCase):
             cadence.rewrite_pin(root, PIN, LATER)
 
 
+class ReportFileTests(unittest.TestCase):
+    def test_reports_land_in_a_fixed_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            report = {'pin': PIN, 'warranted': True, 'candidate': LATER,
+                      'summary': 'Debian snapshot line', 'moved': [],
+                      'pr_body': 'body\n'}
+            directory = cadence.write_reports(report, root)
+            self.assertEqual(directory, root / '.build' / 'snapshot-cadence')
+            self.assertEqual((directory / 'pr-body.md').read_text(), 'body\n')
+            self.assertIn('Debian snapshot line',
+                          (directory / 'job-summary.md').read_text())
+            self.assertEqual(json.loads(
+                (directory / 'report.json').read_text())['pin'], PIN)
+            cadence.write_reports({**report, 'pr_body': None}, root)
+            self.assertFalse((directory / 'pr-body.md').exists())
+
+
+
 class ReportTests(unittest.TestCase):
     PINNED = index(('libc6', '2.41-12+deb13u5', 'glibc'),
                    ('libdbus-1-3', '1.16.6-0+deb13u1', 'dbus'),

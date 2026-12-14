@@ -33,10 +33,12 @@ import urllib.error
 import urllib.request
 
 SNAPSHOT_ROOT = 'https://snapshot.debian.org/archive'
-# The slim base images carry no CA bundle, so the resolution container reads the
-# snapshot over HTTP exactly as the Dockerfiles bootstrap themselves; APT still
-# verifies the Debian Release signature and every package hash.
-SNAPSHOT_PLAIN = 'http://snapshot.debian.org/archive'
+# The slim base images carry no CA bundle, and the Dockerfiles bootstrap
+# themselves over plain HTTP for exactly that reason. Only package *indexes* are
+# read here, over a read-only public archive, and APT still verifies the Debian
+# Release signature and every package hash; the alternative would be a TLS
+# connection nobody can verify or a CA bundle plumbed into the container.
+SNAPSHOT_PLAIN = 'http://snapshot.debian.org/archive'  # NOSONAR
 LIVE_SECURITY_ROOT = 'https://deb.debian.org/debian-security'
 DSA_LIST_URL = ('https://salsa.debian.org/security-tracker-team/'
                 'security-tracker/-/raw/master/data/DSA/list')
@@ -714,26 +716,42 @@ def build_report(root, pin=None, now=None, archive=None, runner=_docker,
     return report
 
 
+REPORT_DIRECTORY = Path('.build') / 'snapshot-cadence'
+
+
+def write_reports(report, root):
+    """Write the machine-readable report and the rendered summaries.
+
+    The location is fixed rather than taken from an argument: the command must
+    not be able to overwrite a file chosen by whoever runs it, and the workflow
+    reads the same path every time.
+    """
+    directory = Path(root) / REPORT_DIRECTORY
+    directory.mkdir(parents=True, exist_ok=True)
+    machine = {key: value for key, value in report.items() if key != 'pr_body'}
+    (directory / 'report.json').write_text(json.dumps(machine, indent=2) + '\n')
+    (directory / 'job-summary.md').write_text(job_summary(report))
+    if report.get('pr_body'):
+        (directory / 'pr-body.md').write_text(report['pr_body'])
+    elif (directory / 'pr-body.md').exists():
+        (directory / 'pr-body.md').unlink()
+    return directory
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--root', default=Path(__file__).resolve().parents[1],
-                        type=Path, help='repository root')
     parser.add_argument('--write', action='store_true',
                         help='move the reviewed date in every place it lives')
-    parser.add_argument('--json', type=Path, help='write the report as JSON')
-    parser.add_argument('--summary', type=Path,
-                        help='write the markdown run summary')
-    parser.add_argument('--pr-body', type=Path, help='write the pull request body')
     parser.add_argument('--verbose', action='store_true',
                         help='print every moved binary')
     arguments = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[1]
     try:
-        report = build_report(arguments.root, write=arguments.write)
+        report = build_report(root, write=arguments.write)
     except CadenceError as error:
         log('debian snapshot cadence: ' + str(error))
         print('Debian snapshot cadence could not reach a conclusion: ' + str(error))
         return 1
-    body = report.pop('pr_body', None)
     if arguments.verbose:
         for entry in report.get('moved', []):
             print(f'  {entry["package"]} {entry["source"]}: '
@@ -742,12 +760,8 @@ def main(argv=None):
                   + (' installed by ' + ', '.join(entry['images'])
                      if entry.get('images') else ''))
     print(report['summary'])
-    if arguments.json:
-        arguments.json.write_text(json.dumps(report, indent=2) + '\n')
-    if arguments.summary:
-        arguments.summary.write_text(job_summary(report))
-    if arguments.pr_body and body:
-        arguments.pr_body.write_text(body)
+    directory = write_reports(report, root)
+    log('reports written to ' + str(directory))
     if report.get('files'):
         log('moved the reviewed date in: ' + ', '.join(report['files']))
     return 0

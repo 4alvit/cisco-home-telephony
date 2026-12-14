@@ -45,24 +45,20 @@ jobs:
       - name: Measure the security archive against the reviewed date
         run: |
           set -euo pipefail
-          python3 scripts/debian_snapshot_cadence.py \
-            --write \
-            --json "$RUNNER_TEMP/cadence.json" \
-            --summary "$RUNNER_TEMP/job-summary.md" \
-            --pr-body "$RUNNER_TEMP/pr-body.md" \
-            | tee "$RUNNER_TEMP/summary.txt"
+          python3 scripts/debian_snapshot_cadence.py --write
       - name: Publish the measurement
         if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
-          if [ -s "$RUNNER_TEMP/job-summary.md" ]; then
-            cat "$RUNNER_TEMP/job-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          reports=.build/snapshot-cadence
+          if [ -s "$reports/job-summary.md" ]; then
+            cat "$reports/job-summary.md" >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Read the decision
         id: decision
         run: |
           set -euo pipefail
-          report="$RUNNER_TEMP/cadence.json"
+          report=.build/snapshot-cadence/report.json
           test -s "$report"
           warranted=$(python3 -c \
             'import json,sys; print(str(json.load(open(sys.argv[1]))["warranted"]).lower())' \
@@ -150,11 +146,11 @@ jobs:
             --json number --jq '.[0].number // empty')
           if [ -n "$existing" ]; then
             gh pr edit "$existing" --title "$title" \
-              --body-file "$RUNNER_TEMP/pr-body.md"
+              --body-file .build/snapshot-cadence/pr-body.md
             echo "Updated pull request #$existing."
           else
             # Draft on purpose: the cadence never merges. Marking it ready is the
             # human go-ahead that hands it to the approval and auto-merge path.
             gh pr create --draft --base "$base" --head "$branch" \
-              --title "$title" --body-file "$RUNNER_TEMP/pr-body.md"
+              --title "$title" --body-file .build/snapshot-cadence/pr-body.md
           fi
