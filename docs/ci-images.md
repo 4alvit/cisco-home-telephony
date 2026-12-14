@@ -241,10 +241,12 @@ merges, never pushes to `main`, and changes no pin. If a pinned version stops
 resolving at the candidate date it stops and reports instead of widening the
 change, because re-reviewing a pin is a human decision.
 
-A weekly run bounds the window in which a new DSA reddens unrelated pull requests
-but does not close it: DSA-6693-1 and DSA-6692-1 were published on 2026-12-08 and
-the gate went red on 2026-12-13, five days the next cadence run would not have
-avoided. The measurement also depends on the snapshot service having ingested the
+Weekly is a floor, not a guarantee: GitHub starts scheduled runs when its queue
+allows, and this repository's weekly CodeQL job has started 12-14 hours after its
+cron on every run so far. A weekly run bounds the window in which a new DSA
+reddens unrelated pull requests but does not close it: DSA-6693-1 and DSA-6692-1
+were published on 2026-12-08 and the gate went red on 2026-12-13, five days the
+next cadence run would not have avoided. The measurement also depends on the snapshot service having ingested the
 upload; when it has not, the run reports that and stays quiet.
 
 The cadence replaces the reviewed date wherever it appears in a tracked file, so
