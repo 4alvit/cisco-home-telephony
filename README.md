@@ -285,6 +285,14 @@ Python, shell, Asterisk/TFTP builds and container startup on standard
 `ubuntu-24.04` runners. Runner minutes are free for this public repository.
 The workflow uses no paid larger runners, paid external services or increased
 cache quotas. Normal push/PR runs build and test without uploading artifacts.
+The same source checks run locally in one command: `python3
+scripts/validate-source.py` runs the documentation link check, the full test
+suite, the byte compilation and the shell syntax check that the `validate` job
+runs, stops at the first failure, and names missing test dependencies instead of
+leaving their import errors to be misread as source defects. The project's setup
+command calls that file, and `tests/test_validate_source.py` fails if the two
+ever drift apart.
+
 For deployment, manually run the workflow on `main` with `export_images: true`
 (default: `false`). Select `export_target=pbx` (default) or `export_target=voice`
 to export only the required image family after successful smoke tests. Each run
