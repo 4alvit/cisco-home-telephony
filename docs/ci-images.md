@@ -203,18 +203,58 @@ CVE-2026-124851. Both runtime stages pin `libzstd1=1.5.7+dfsg-1+deb13u1`, so the
 reviewed snapshot cannot silently keep the older library, and both security
 profiles require that exact version in the finished image inventory.
 
-On 2026-12-13 the reviewed snapshot moved from `20261206T000000Z` to
-`20261213T000000Z`. The scanner reported two distributor-fixed HIGH findings
-against the earlier archive, both unfixable from it because it predates the
-uploads: CVE-2026-136270 (`OUTPUT_CHARSET` privilege escalation in glibc) fixed
+On 2026-12-13 the reviewed snapshot moved off `20261206T000000Z`. The scanner
+reported two distributor-fixed HIGH findings against the earlier archive, both
+unfixable from it because it predates the uploads: CVE-2026-136270
+(`OUTPUT_CHARSET` privilege escalation in glibc) fixed
 by [DSA-6693-1](https://security-tracker.debian.org/tracker/DSA-6693-1) at
-`libc6`/`libc-bin` `2.41-12+deb13u6`, and CVE-2026-143951 (forged D-Bus reply in
-libdbus) fixed by [DSA-6692-1](https://security-tracker.debian.org/tracker/DSA-6692-1)
-at `libdbus-1-3` `1.16.6-0+deb13u1`. No snapshot date before those uploads can
+`libc6`/`libc-bin` `2.41-12+deb13u6`, and CVE-2026-143951 (forged D-Bus reply
+in libdbus) fixed by
+[DSA-6692-1](https://security-tracker.debian.org/tracker/DSA-6692-1) at
+`libdbus-1-3` `1.16.6-0+deb13u1`. No snapshot date before those uploads can
 offer those versions, so the fix is a newer reviewed archive rather than a
 suppression. Every package pin listed below still resolves to the same
 identity from the new date, and the finished images are re-qualified by the same
 scanner gate.
+
+### Keeping the reviewed date current
+
+`Debian snapshot cadence` (`.github/workflows/debian-snapshot-cadence.yml`) runs
+weekly and on demand, with no scheduler outside the repository. It performs the
+measurement that this section describes and nothing else: it reads the
+`trixie-security` binary-amd64 `Packages` index at the reviewed date and from the
+live security archive, lists the binaries that moved, keeps the ones the images
+install, and asks whether a snapshot date serves every fixed version the reviewed
+date lacks. Installed means what the images install: the base image's own package
+list plus apt's resolution of the final stage's install line against the reviewed
+archive, so a newly fixed dependency of `ffmpeg` is covered and a binary no image
+carries is not. Advisory identifiers are attached from the Debian security
+tracker's advisory list, but they never decide anything; the index diff does.
+
+The run is a no-op when nothing installed moved, and prints one line naming the
+diff it computed. When a bump is warranted it moves the date in every place the
+date lives and opens one draft pull request whose body carries the archive
+evidence. The workflow builds and scans nothing: that pull request's own
+`images`, `build`, `Wake gate` and `validate` jobs are the verification, and they
+re-qualify all three images exactly as a hand-made bump would. The cadence never
+merges, never pushes to `main`, and changes no pin. If a pinned version stops
+resolving at the candidate date it stops and reports instead of widening the
+change, because re-reviewing a pin is a human decision.
+
+A weekly run bounds the window in which a new DSA reddens unrelated pull requests
+but does not close it: DSA-6693-1 and DSA-6692-1 were published on 2026-12-08 and
+the gate went red on 2026-12-13, five days the next cadence run would not have
+avoided. The measurement also depends on the snapshot service having ingested the
+upload; when it has not, the run reports that and stays quiet.
+
+The cadence replaces the reviewed date wherever it appears in a tracked file, so
+a historical note records the date a move left, never the date it moved to;
+repeating the current date in prose would make the next run rewrite the record.
+
+Run the same measurement by hand with `python3 scripts/debian_snapshot_cadence.py
+--verbose`; it reads the archive, resolves the installed sets in the two base
+images with Docker, and prints the diff without touching a file unless `--write`
+is given.
 
 Build helpers resolve each official base tag to a digest before building and
 print that exact input. The runtime image labels retain the base reference and

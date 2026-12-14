@@ -1,0 +1,160 @@
+# Keep the reviewed Debian snapshot date current without an external scheduler.
+#
+# The image scan gate blocks on distributor-fixed HIGH/CRITICAL findings, so the
+# day a DSA for an installed package is published the pinned archive can never
+# serve the fix and every pull request turns red for reasons that have nothing
+# to do with it. This workflow measures that archive weekly, on demand, and with
+# no orchestration outside the repository: it diffs the trixie-security index at
+# the reviewed date against the live security archive, keeps the binaries the
+# images install, and asks whether a snapshot date serves every fixed version
+# the reviewed date lacks.
+#
+# When nothing moved, the run is a clean no-op with one summary line. When
+# something did, it moves the date in every place it lives and opens one draft
+# pull request carrying the archive evidence. It verifies nothing itself: that
+# pull request's own CI rebuilds the images and runs the gate, which is stronger
+# than anything a scheduler could check. It never merges and never pushes to the
+# default branch, and the measurement itself needs no credential: snapshot and
+# live indexes are read anonymously and read-only.
+name: Debian snapshot cadence
+
+on:
+  schedule:
+    # Weekly, Monday morning. Scheduled runs start when the schedule allows, so
+    # the date below is a floor rather than a promise.
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: debian-snapshot-cadence
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    name: Debian snapshot cadence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Measure the security archive against the reviewed date
+        run: |
+          set -euo pipefail
+          python3 scripts/debian_snapshot_cadence.py \
+            --write \
+            --json "$RUNNER_TEMP/cadence.json" \
+            --summary "$RUNNER_TEMP/job-summary.md" \
+            --pr-body "$RUNNER_TEMP/pr-body.md" \
+            | tee "$RUNNER_TEMP/summary.txt"
+      - name: Publish the measurement
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          if [ -s "$RUNNER_TEMP/job-summary.md" ]; then
+            cat "$RUNNER_TEMP/job-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Read the decision
+        id: decision
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/cadence.json"
+          test -s "$report"
+          warranted=$(python3 -c \
+            'import json,sys; print(str(json.load(open(sys.argv[1]))["warranted"]).lower())' \
+            "$report")
+          candidate=$(python3 -c \
+            'import json,sys; print(json.load(open(sys.argv[1]))["candidate"] or "")' \
+            "$report")
+          pin=$(python3 -c \
+            'import json,sys; print(json.load(open(sys.argv[1]))["pin"])' "$report")
+          {
+            echo "warranted=$warranted"
+            echo "candidate=$candidate"
+            echo "pin=$pin"
+          } >> "$GITHUB_OUTPUT"
+      # The fleet has lost hours to heads that could never merge because the
+      # repository required signatures nobody had configured. Refuse instead of
+      # opening one: a pull request that cannot merge is worse than no cadence.
+      - name: Refuse a head this repository could not merge
+        if: steps.decision.outputs.warranted == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BOT_PAT }}
+        run: |
+          set -euo pipefail
+          rules=$(gh api \
+            "repos/${{ github.repository }}/rules/branches/${{ github.event.repository.default_branch }}" \
+            --jq '.[].type' 2>/dev/null || true)
+          if [ -z "$rules" ]; then
+            echo "::warning::Could not read the branch rules; a signature requirement would only surface at merge time."
+            exit 0
+          fi
+          if grep -qx 'required_signatures' <<< "$rules"; then
+            echo "::error::This repository requires signed commits and no signing key is configured for this workflow, so the cadence will not open an unsigned head."
+            exit 1
+          fi
+      - name: Push the reviewed date on the cadence branch
+        if: steps.decision.outputs.warranted == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BOT_PAT }}
+          CANDIDATE: ${{ steps.decision.outputs.candidate }}
+          PIN: ${{ steps.decision.outputs.pin }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::BOT_PAT is not configured, so the cadence cannot open its pull request."
+            exit 1
+          fi
+          branch=ci/debian-snapshot-bump
+          case "$branch" in
+            ci/*) ;;
+            *) echo "::error::Refusing to push outside ci/"; exit 1 ;;
+          esac
+          login=$(gh api user --jq .login)
+          id=$(gh api user --jq .id)
+          git config user.name "$login"
+          git config user.email "${id}+${login}@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add --update
+          git commit \
+            -m "Move the Debian snapshot to $CANDIDATE" \
+            -m "Measured from the trixie-security index at $PIN against the live archive; the pull request body carries the evidence. Verification is this pull request's own CI, which rebuilds the images and runs the scanner gate."
+          git remote set-url origin \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null 2>&1; then
+            git fetch --depth=1 origin "$branch"
+            if git diff --quiet FETCH_HEAD HEAD; then
+              echo "The cadence branch already carries this date; its pull request is left as it is."
+              exit 0
+            fi
+            git push --force-with-lease="refs/heads/$branch:$(git rev-parse FETCH_HEAD)" \
+              origin "$branch"
+          else
+            git push origin "$branch"
+          fi
+      - name: Open or update the bump pull request
+        if: steps.decision.outputs.warranted == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.BOT_PAT }}
+          CANDIDATE: ${{ steps.decision.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          branch=ci/debian-snapshot-bump
+          base=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
+          title="Move the Debian snapshot to $CANDIDATE"
+          existing=$(gh pr list --head "$branch" --state open \
+            --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --title "$title" \
+              --body-file "$RUNNER_TEMP/pr-body.md"
+            echo "Updated pull request #$existing."
+          else
+            # Draft on purpose: the cadence never merges. Marking it ready is the
+            # human go-ahead that hands it to the approval and auto-merge path.
+            gh pr create --draft --base "$base" --head "$branch" \
+              --title "$title" --body-file "$RUNNER_TEMP/pr-body.md"
+          fi
