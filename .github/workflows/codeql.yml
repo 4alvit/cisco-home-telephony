@@ -21,7 +21,7 @@ jobs:
       actions: read
       contents: read
       security-events: write
-    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/security-scan.yml@ce02fff623060ca402df0bef0e1f7dbc179b91ac # main
+    uses: victron-venus/venus-os-ci-toolkit/.github/workflows/security-scan.yml@ac435cf0038e3f886abe660ec34c8d769ce0d505 # main
     with:
       languages: python,actions
       run-codeql: true
