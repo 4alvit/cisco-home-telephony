@@ -4,7 +4,7 @@ ARG DEBIAN_IMAGE
 FROM ${DEBIAN_IMAGE} AS distribution
 ARG DEBIAN_IMAGE
 LABEL org.opencontainers.image.base.name="${DEBIAN_IMAGE}" \
-      io.cisco-home-telephony.debian.snapshot="20261213T000000Z"
+      io.cisco-home-telephony.debian.snapshot="20261216T000000Z"
 # Bound archive retries and stalled connections in this stage and its descendants.
 RUN printf '%s\n' \
        'Acquire::Retries "6";' \
@@ -23,20 +23,20 @@ RUN printf '%s\n' \
 RUN grep -qx 'VERSION_CODENAME=trixie' /etc/os-release \
     && rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources \
     && printf '%s\n' \
-       'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261213T000000Z trixie main' \
-       'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261213T000000Z trixie-updates main' \
-       'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20261213T000000Z trixie-security main' \
+       'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261216T000000Z trixie main' \
+       'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/20261216T000000Z trixie-updates main' \
+       'deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-security/20261216T000000Z trixie-security main' \
        > /etc/apt/sources.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3 type:deb\n' \
-       'https://snapshot.debian.org/archive/debian/20261213T000000Z/' \
-       'https://snapshot-cloudflare.debian.org/archive/debian/20261213T000000Z/' \
+       'https://snapshot.debian.org/archive/debian/20261216T000000Z/' \
+       'https://snapshot-cloudflare.debian.org/archive/debian/20261216T000000Z/' \
        'https://deb.debian.org/debian/' \
        > /etc/apt/cisco-debian-snapshot.mirrors \
     && printf '%s\tpriority:1\n%s\tpriority:2\n%s\tpriority:3 type:deb\n' \
-       'https://snapshot.debian.org/archive/debian-security/20261213T000000Z/' \
-       'https://snapshot-cloudflare.debian.org/archive/debian-security/20261213T000000Z/' \
+       'https://snapshot.debian.org/archive/debian-security/20261216T000000Z/' \
+       'https://snapshot-cloudflare.debian.org/archive/debian-security/20261216T000000Z/' \
        'https://deb.debian.org/debian-security/' \
        > /etc/apt/cisco-security-snapshot.mirrors \
     && printf '%s\n' \
